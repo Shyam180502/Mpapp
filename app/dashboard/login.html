@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Login | Autonomous Network Operations Center (NOC)</title>
+  <link rel="stylesheet" href="/static/css/tokens.css?v=5">
+  <link rel="stylesheet" href="/static/css/style.css?v=5">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body class="login-page-body">
+  <!-- Full-Viewport Interactive Animated Networking Background -->
+  <canvas id="network-bg-canvas" aria-hidden="true"></canvas>
+
+  <!-- Subtle Live Telemetry Corner Indicators -->
+  <div class="login-hud login-hud-tl" aria-hidden="true">
+    <span class="status-dot live"></span>
+    <span>AUTONOMIC MESH ACTIVE</span>
+  </div>
+  <div class="login-hud login-hud-br" aria-hidden="true">
+    <span>VLAN 10 &bull; VLAN 20 &bull; VLAN 30 &bull; ISP EDGE</span>
+  </div>
+
+  <div class="login-shell">
+    <div class="login-card">
+      <div class="login-header">
+        <div class="brand-logo login-logo">NOC</div>
+        <div>
+          <h1 class="login-title">Autonomous Network Operations Center</h1>
+          <p class="login-subtitle">Self-Healing Monitoring &amp; Incident Correlation Console</p>
+        </div>
+      </div>
+
+      <div class="login-divider"></div>
+
+      <form id="login-form" class="login-form" autocomplete="on">
+        <div class="form-group">
+          <label for="username">Operator Username</label>
+          <input
+            type="text"
+            id="username"
+            name="username"
+            class="login-input"
+            placeholder="Enter username"
+            required
+            autofocus
+          >
+        </div>
+
+        <div class="form-group">
+          <label for="password">Password</label>
+          <div class="password-field-wrap">
+            <input
+              type="password"
+              id="password"
+              name="password"
+              class="login-input"
+              placeholder="Enter password"
+              required
+            >
+            <button type="button" class="btn btn-outline btn-sm password-toggle-btn" id="toggle-pw-btn">Show</button>
+          </div>
+        </div>
+
+        <div id="login-error" class="login-error" style="display: none;"></div>
+
+        <button type="submit" class="btn btn-primary login-submit-btn" id="login-submit-btn">
+          Login
+        </button>
+      </form>
+
+      <div class="login-footer">
+        BITS Pilani WILP Dissertation &bull; CSIWZG628T &bull; R. Shyamkumar (2022WA86132)
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/js/core/ThemeTokens.js?v=5"></script>
+  <script>
+    // Password visibility toggle
+    document.getElementById("toggle-pw-btn").addEventListener("click", () => {
+      const pw = document.getElementById("password");
+      const btn = document.getElementById("toggle-pw-btn");
+      if (pw.type === "password") {
+        pw.type = "text";
+        btn.innerText = "Hide";
+      } else {
+        pw.type = "password";
+        btn.innerText = "Show";
+      }
+    });
+
+    // Login submission
+    document.getElementById("login-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const errBox = document.getElementById("login-error");
+      const submitBtn = document.getElementById("login-submit-btn");
+      errBox.style.display = "none";
+      submitBtn.disabled = true;
+      submitBtn.innerText = "Logging in...";
+
+      try {
+        const username = document.getElementById("username").value.trim();
+        const password = document.getElementById("password").value;
+        const res = await fetch("/api/v1/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username, password }),
+        });
+
+        const data = await res.json();
+        if (!res.ok) {
+          errBox.innerText = data.detail || "Invalid username or password";
+          errBox.style.display = "block";
+          return;
+        }
+        window.location.href = "/";
+      } catch (err) {
+        errBox.innerText = "Unable to reach authentication service.";
+        errBox.style.display = "block";
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.innerText = "Login";
+      }
+    });
+
+    // Interactive Animated Networking Topology Canvas (consumes centralized ThemeTokens)
+    (function initNetworkCanvas() {
+      const canvas = document.getElementById("network-bg-canvas");
+      if (!canvas) return;
+      const ctx = canvas.getContext("2d");
+
+      const palette = ThemeTokens.getPalette();
+      let width = 0;
+      let height = 0;
+      const mouse = { x: null, y: null, radius: 170 };
+
+      const NODE_LABELS = [
+        "ISP-EDGE-01", "GW-VLAN-10", "GW-VLAN-20", "GW-VLAN-30",
+        "SW-CORE-01", "WS-ENG-01", "WS-ENG-02", "WS-ENG-03",
+        "SVR-OPS-01", "SVR-OPS-02", "LAB-NODE-01", "LAB-NODE-02",
+        "HOST-WIFI", "DNS-RESOLVER", "DHCP-RELAY", "PROBE-AGENT"
+      ];
+
+      const NODE_COLORS = [
+        { fill: palette.primary, glow: ThemeTokens.rgba("--color-primary-rgb", 0.45) },
+        { fill: palette.info, glow: ThemeTokens.rgba("--color-info-rgb", 0.45) },
+        { fill: palette.purple, glow: ThemeTokens.rgba("--color-purple-rgb", 0.45) },
+        { fill: palette.success, glow: ThemeTokens.rgba("--color-success-rgb", 0.45) }
+      ];
+
+      let nodes = [];
+      let packets = [];
+      let pulses = [];
+
+      function resize() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        width = window.innerWidth;
+        height = window.innerHeight;
+        canvas.width = width * dpr;
+        canvas.height = height * dpr;
+        canvas.style.width = width + "px";
+        canvas.style.height = height + "px";
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      function createNodes() {
+        const count = Math.max(26, Math.min(44, Math.floor((width * height) / 28000)));
+        nodes = [];
+        for (let i = 0; i < count; i++) {
+          const nodeTheme = NODE_COLORS[i % NODE_COLORS.length];
+          const isHub = i < 6;
+          nodes.push({
+            x: Math.random() * width,
+            y: Math.random() * height,
+            vx: (Math.random() - 0.5) * (isHub ? 0.35 : 0.55),
+            vy: (Math.random() - 0.5) * (isHub ? 0.35 : 0.55),
+            radius: isHub ? 5.2 : 3.2,
+            isHub,
+            label: i < NODE_LABELS.length ? NODE_LABELS[i] : null,
+            color: nodeTheme.fill,
+            glow: nodeTheme.glow,
+            phase: Math.random() * Math.PI * 2
+          });
+        }
+      }
+
+      function spawnPacket(a, b) {
+        if (packets.length > 36) return;
+        packets.push({
+          from: a,
+          to: b,
+          t: 0,
+          speed: 0.012 + Math.random() * 0.016,
+          color: Math.random() > 0.35 ? palette.packet : palette.success
+        });
+      }
+
+      function spawnPulse(node) {
+        if (pulses.length > 14) return;
+        pulses.push({
+          node,
+          r: node.radius,
+          maxR: 28 + Math.random() * 18,
+          alpha: 0.55,
+          color: node.color
+        });
+      }
+
+      window.addEventListener("mousemove", (e) => {
+        mouse.x = e.clientX;
+        mouse.y = e.clientY;
+      });
+      window.addEventListener("mouseleave", () => {
+        mouse.x = null;
+        mouse.y = null;
+      });
+      window.addEventListener("resize", () => {
+        resize();
+        createNodes();
+      });
+
+      resize();
+      createNodes();
+
+      let frame = 0;
+      function animate() {
+        frame++;
+        ctx.clearRect(0, 0, width, height);
+
+        // Subtle telemetry grid
+        ctx.strokeStyle = ThemeTokens.rgba("--border-color-rgb", 0.22, "35, 46, 74");
+        ctx.lineWidth = 1;
+        const gridGap = 64;
+        for (let gx = 0; gx < width; gx += gridGap) {
+          ctx.beginPath();
+          ctx.moveTo(gx, 0);
+          ctx.lineTo(gx, height);
+          ctx.stroke();
+        }
+        for (let gy = 0; gy < height; gy += gridGap) {
+          ctx.beginPath();
+          ctx.moveTo(0, gy);
+          ctx.lineTo(width, gy);
+          ctx.stroke();
+        }
+
+        // Update node positions
+        for (const n of nodes) {
+          n.x += n.vx;
+          n.y += n.vy;
+
+          if (n.x < 16 || n.x > width - 16) n.vx *= -1;
+          if (n.y < 16 || n.y > height - 16) n.vy *= -1;
+          n.x = Math.max(16, Math.min(width - 16, n.x));
+          n.y = Math.max(16, Math.min(height - 16, n.y));
+
+          if (mouse.x !== null && mouse.y !== null) {
+            const dx = n.x - mouse.x;
+            const dy = n.y - mouse.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist < 110 && dist > 1) {
+              n.x += (dx / dist) * 0.45;
+              n.y += (dy / dist) * 0.45;
+            }
+          }
+
+          if (n.isHub && frame % 110 === Math.floor(n.phase * 15) % 110) {
+            spawnPulse(n);
+          }
+        }
+
+        // Draw links between nearby network nodes & emit packets
+        const maxLinkDist = 175;
+        for (let i = 0; i < nodes.length; i++) {
+          for (let j = i + 1; j < nodes.length; j++) {
+            const a = nodes[i];
+            const b = nodes[j];
+            const dist = Math.hypot(a.x - b.x, a.y - b.y);
+            if (dist < maxLinkDist) {
+              const alpha = (1 - dist / maxLinkDist) * 0.42;
+              ctx.strokeStyle = ThemeTokens.rgba("--color-primary-rgb", alpha.toFixed(3));
+              ctx.lineWidth = (a.isHub || b.isHub) ? 1.35 : 0.9;
+              ctx.beginPath();
+              ctx.moveTo(a.x, a.y);
+              ctx.lineTo(b.x, b.y);
+              ctx.stroke();
+
+              if ((a.isHub || b.isHub) && Math.random() < 0.0025) {
+                spawnPacket(a, b);
+              }
+            }
+          }
+
+          // Interactive probe links to cursor
+          if (mouse.x !== null && mouse.y !== null) {
+            const n = nodes[i];
+            const mDist = Math.hypot(n.x - mouse.x, n.y - mouse.y);
+            if (mDist < mouse.radius) {
+              const alpha = (1 - mDist / mouse.radius) * 0.6;
+              ctx.strokeStyle = ThemeTokens.rgba("--color-info-rgb", alpha.toFixed(3), "6, 182, 212");
+              ctx.lineWidth = 1.2;
+              ctx.beginPath();
+              ctx.moveTo(n.x, n.y);
+              ctx.lineTo(mouse.x, mouse.y);
+              ctx.stroke();
+            }
+          }
+        }
+
+        // Draw traveling network packets
+        for (let i = packets.length - 1; i >= 0; i--) {
+          const p = packets[i];
+          p.t += p.speed;
+          if (p.t >= 1) {
+            packets.splice(i, 1);
+            continue;
+          }
+          const px = p.from.x + (p.to.x - p.from.x) * p.t;
+          const py = p.from.y + (p.to.y - p.from.y) * p.t;
+
+          ctx.save();
+          ctx.fillStyle = p.color;
+          ctx.shadowColor = p.color;
+          ctx.shadowBlur = 10;
+          ctx.beginPath();
+          ctx.arc(px, py, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Draw telemetry heartbeat pulses
+        for (let i = pulses.length - 1; i >= 0; i--) {
+          const pl = pulses[i];
+          pl.r += 0.45;
+          pl.alpha *= 0.965;
+          if (pl.r >= pl.maxR || pl.alpha < 0.03) {
+            pulses.splice(i, 1);
+            continue;
+          }
+          ctx.strokeStyle = pl.color;
+          ctx.globalAlpha = pl.alpha;
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.arc(pl.node.x, pl.node.y, pl.r, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+
+        // Draw nodes & subtle labels
+        for (const n of nodes) {
+          ctx.save();
+          ctx.fillStyle = n.color;
+          ctx.shadowColor = n.glow;
+          ctx.shadowBlur = n.isHub ? 14 : 8;
+          ctx.beginPath();
+          ctx.arc(n.x, n.y, n.radius, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+
+          if (n.isHub) {
+            ctx.fillStyle = palette.textMain;
+            ctx.beginPath();
+            ctx.arc(n.x, n.y, 1.6, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          if (n.label) {
+            const nearMouse = mouse.x !== null && Math.hypot(n.x - mouse.x, n.y - mouse.y) < 140;
+            if (n.isHub || nearMouse) {
+              ctx.font = "10px 'JetBrains Mono', monospace";
+              ctx.fillStyle = palette.textMuted;
+              ctx.globalAlpha = nearMouse ? 0.95 : 0.55;
+              ctx.fillText(n.label, n.x + n.radius + 5, n.y + 3);
+              ctx.globalAlpha = 1;
+            }
+          }
+        }
+
+        requestAnimationFrame(animate);
+      }
+
+      animate();
+    })();
+  </script>
+</body>
+</html>

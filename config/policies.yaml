@@ -1,0 +1,87 @@
+system:
+  name: "Real-time Network Monitoring and Self-Healing System"
+  version: "1.1.0"
+  monitoring_interval_seconds: 5
+  probe_timeout_seconds: 2.0
+  include_simulated_fleet: false
+
+hysteresis:
+  failures_to_confirm: 3
+  healthy_to_resolve: 2
+
+recovery_policies:
+  PHYSICAL_LINK:
+    action_name: "reset_interface"
+    command: "netsh interface set interface name=\"{interface}\" admin=disable && netsh interface set interface name=\"{interface}\" admin=enable"
+    simulated_action: "simulated_interface_restart"
+    max_retries: 3
+    cooldown_seconds: 15
+    safe_sandbox_mode: true
+    description: "Re-initialize network interface adapter"
+
+  DEFAULT_GATEWAY:
+    action_name: "arp_flush_and_gateway_probe"
+    command: "arp -d * && ipconfig /renew"
+    simulated_action: "simulated_arp_cache_clear"
+    max_retries: 3
+    cooldown_seconds: 15
+    safe_sandbox_mode: true
+    description: "Flush ARP cache and request gateway route refresh"
+
+  UPSTREAM_WAN:
+    action_name: "notify_upstream_provider"
+    command: "tracert -d -h 4 8.8.8.8"
+    simulated_action: "simulated_wan_route_switch"
+    max_retries: 2
+    cooldown_seconds: 30
+    safe_sandbox_mode: true
+    description: "Execute trace route and trigger provider failover alert"
+
+  DHCP_LEASE:
+    action_name: "dhcp_release_renew"
+    command: "ipconfig /release && ipconfig /renew"
+    simulated_action: "simulated_dhcp_rebind"
+    max_retries: 3
+    cooldown_seconds: 15
+    safe_sandbox_mode: true
+    description: "Release expired DHCP lease and acquire fresh IP lease"
+
+  DNS_RESOLUTION:
+    action_name: "flush_dns_cache"
+    command: "ipconfig /flushdns"
+    simulated_action: "simulated_dns_cache_flush"
+    max_retries: 3
+    cooldown_seconds: 10
+    safe_sandbox_mode: true
+    description: "Flush local client resolver cache"
+
+alerting:
+  smtp_enabled: false
+  smtp_host: "smtp.gmail.com"
+  smtp_port: 587
+  smtp_use_tls: true
+  smtp_user: ""
+  smtp_password: ""
+  sender_email: ""
+  on_call_engineers:
+    - name: "R. Shyamkumar (Primary On-Call)"
+      email: "shyamkumar.bits@campus-network.org"
+      role: "PRIMARY"
+    - name: "NOC Backup Engineer"
+      email: "noc-oncall@campus-network.org"
+      role: "SECONDARY"
+  on_call_recipients:
+    - "noc-oncall@campus-network.org"
+    - "shyamkumar.bits@campus-network.org"
+
+patch_baseline:
+  approved_versions:
+    os: "Windows 11 Build 22631.4317"
+    firmware: "UEFI-v2.9.4"
+    network_driver: "Intel-Wi-Fi-23.40.0.4"
+  risk_scoring:
+    critical_driver_major_mismatch: 40
+    high_os_outdated_build: 30
+    medium_firmware_revision: 20
+    low_minor_patch: 10
+

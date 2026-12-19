@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Autonomous Network Operations Center (NOC) | Enterprise Self-Healing System</title>
+  <link rel="stylesheet" href="/static/css/tokens.css?v=13">
+  <link rel="stylesheet" href="/static/css/style.css?v=22">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <!-- Top Navigation Header -->
+  <header class="top-nav">
+    <div class="brand">
+      <div class="brand-logo">NOC</div>
+      <div>
+        <h1>Autonomous Network Monitoring & Self-Healing System</h1>
+        <div class="subtitle">BITS Pilani WILP Dissertation Project | CSIWZG628T | R. Shyamkumar (2022WA86132)</div>
+      </div>
+    </div>
+    <div class="header-status">
+      <div class="status-indicator">
+        <span class="status-dot live" id="ws-indicator"></span>
+        <span id="ws-status-text">CONNECTING...</span>
+      </div>
+      <div class="system-time" id="system-time">00:00:00 UTC</div>
+      <div class="user-session-pill" id="user-session-pill">
+        <span id="user-name-display" class="font-mono">-</span>
+        <span class="badge badge-info" id="user-role-badge">GUEST</span>
+      </div>
+      <button class="btn btn-primary" id="btn-force-check" onclick="forceTick()">Force Check</button>
+      <button class="btn btn-outline btn-sm" id="btn-logout" onclick="logoutUser()">Logout</button>
+    </div>
+  </header>
+
+  <!-- Modular Tab Navigation Bar -->
+  <nav class="nav-tabs-bar">
+    <button class="nav-tab-btn active" data-tab="tab-ops">
+      <span class="tab-icon">⚡</span> Operations & Fault Telemetry
+    </button>
+    <button class="nav-tab-btn" data-tab="tab-patching">
+      <span class="tab-icon">🛡️</span> Patch Management & Rollback
+    </button>
+    <button class="nav-tab-btn" data-tab="tab-telemetry">
+      <span class="tab-icon">📊</span> Historical Telemetry Logs
+    </button>
+    <button class="nav-tab-btn" data-tab="tab-alerts">
+      <span class="tab-icon">🔔</span> Asynchronous Alert Feed
+    </button>
+    <button class="nav-tab-btn" data-tab="tab-wifi">
+      <span class="tab-icon">📶</span> Home Wi-Fi &amp; Gmail
+    </button>
+    <button class="nav-tab-btn" data-tab="tab-docs">
+      <span class="tab-icon">📑</span> Action Documentation
+    </button>
+    <button class="nav-tab-btn" data-tab="tab-audit" id="nav-tab-audit" style="display: none;">
+      <span class="tab-icon">🔐</span> Access &amp; RBAC Audit
+    </button>
+    <button class="nav-tab-btn" data-tab="tab-settings">
+      <span class="tab-icon">🎨</span> Theme & Color Configuration
+    </button>
+  </nav>
+
+  <main class="dashboard-container">
+    <div id="rbac-readonly-banner" class="rbac-readonly-banner" style="display: none;">
+      <strong>Read-Only Session (NOC_VIEWER):</strong> Telemetry, incidents, recovery logs, alerts, and patch compliance are live. Operational mutations are restricted to <code>NOC_ADMIN</code>.
+    </div>
+    <!-- Top Enterprise KPI Metrics -->
+    <section class="kpi-grid">
+      <div class="kpi-card kpi-clickable" role="button" tabindex="0" title="View monitored devices inventory" onclick="navigateToSection('tab-ops', 'devices-table-container')">
+        <div class="kpi-label">Monitored Devices</div>
+        <div class="kpi-val" id="kpi-total-devices">0</div>
+        <div class="kpi-sub">Live Host + Connected Home Wi-Fi Devices</div>
+      </div>
+      <div class="kpi-card kpi-clickable" role="button" tabindex="0" title="View live topology map" onclick="navigateToSection('tab-ops', 'topology-map-container')">
+        <div class="kpi-label">Fleet Health</div>
+        <div class="kpi-val highlight" id="kpi-health-pct">100%</div>
+        <div class="kpi-sub" id="kpi-healthy-count">0 / 0 Operational</div>
+      </div>
+      <div class="kpi-card warning kpi-clickable" role="button" tabindex="0" title="Jump to Active Correlated Incidents" onclick="navigateToSection('tab-ops', 'incidents-table-container')">
+        <div class="kpi-label">Active Correlated Incidents</div>
+        <div class="kpi-val alert-text" id="kpi-active-incidents">0</div>
+        <div class="kpi-sub">Host, VLAN & ISP Root Cause Scope &rarr;</div>
+      </div>
+      <div class="kpi-card kpi-clickable" role="button" tabindex="0" title="View Self-Healing Recoveries" onclick="navigateToSection('tab-ops', 'recovery-table-container')">
+        <div class="kpi-label">Self-Healing Recoveries</div>
+        <div class="kpi-val" id="kpi-recoveries-count">0</div>
+        <div class="kpi-sub">Bounded Retries & Cooldown Guard</div>
+      </div>
+      <div class="kpi-card kpi-clickable" role="button" tabindex="0" title="Open Patch Management & Rollback" onclick="navigateToSection('tab-patching', 'patches-table-container')">
+        <div class="kpi-label">Patch Compliance</div>
+        <div class="kpi-val" id="kpi-patch-compliance">0%</div>
+        <div class="kpi-sub">Approved Baseline Compliance</div>
+      </div>
+    </section>
+
+    <!-- VIEW 1: OPERATIONS & NOC FAULT STATE -->
+    <div id="tab-ops" class="tab-view-content">
+      <!-- Connected Network Device Topology Map -->
+      <div id="topology-map-container" style="margin-bottom: 20px;"></div>
+
+      <!-- 4 Collapsible Network Observability Widgets -->
+      <div id="analytics-widgets-container" style="margin-bottom: 20px;"></div>
+
+      <!-- Multi-System Outage & Autonomic Recovery Pipeline (5-Host Incident Lifecycle) -->
+      <section class="panel workflow-panel" data-collapsible="true" style="margin-bottom: 20px;">
+        <div class="panel-header">
+          <h3>Multi-System Outage &amp; Autonomic Recovery Pipeline (5-Host Incident Lifecycle)</h3>
+          <div class="workflow-header-actions">
+            <span class="badge badge-purple" id="workflow-phase-badge">MONITORING</span>
+            <button class="btn btn-primary btn-sm" id="btn-workflow-full" onclick="runFullWorkflowLifecycle()">&#9654; Run Full Lifecycle</button>
+            <button class="btn btn-outline btn-sm" id="btn-workflow-reset" onclick="resetWorkflowPipeline()">Reset Pipeline</button>
+          </div>
+        </div>
+        <div class="console-body">
+          <div class="workflow-stepper">
+            <div class="workflow-step" id="wf-step-1">
+              <div class="workflow-step-num">STAGE 1</div>
+              <div class="workflow-step-title">Network Outage &amp; Alert</div>
+              <div class="workflow-step-desc">Simulates 5-host UPSTREAM_WAN failure across VLAN 10 &amp; 20 through 3-cycle hysteresis and raises 1 alert.</div>
+              <button class="btn btn-danger btn-sm" onclick="runWorkflowStage('stage1_outage')">Execute Stage 1</button>
+            </div>
+            <div class="workflow-step" id="wf-step-2">
+              <div class="workflow-step-num">STAGE 2</div>
+              <div class="workflow-step-title">Root-Cause Analysis</div>
+              <div class="workflow-step-desc">Correlates topology evidence (5:1 consolidation) and builds the YAML remediation plan.</div>
+              <button class="btn btn-outline btn-sm" onclick="runWorkflowStage('stage2_diagnose')">Execute Stage 2</button>
+            </div>
+            <div class="workflow-step" id="wf-step-3">
+              <div class="workflow-step-num">STAGE 3</div>
+              <div class="workflow-step-title">Automated Self-Healing</div>
+              <div class="workflow-step-desc">Applies bounded safe-sandbox recovery actions across impacted nodes with cooldown guards.</div>
+              <button class="btn btn-outline btn-sm" onclick="runWorkflowStage('stage3_heal')">Execute Stage 3</button>
+            </div>
+            <div class="workflow-step" id="wf-step-4">
+              <div class="workflow-step-num">STAGE 4</div>
+              <div class="workflow-step-title">Verify &amp; Close Incident</div>
+              <div class="workflow-step-desc">Confirms 2 consecutive healthy cycles, auto-closes the incident, and dispatches resolution alert.</div>
+              <button class="btn btn-primary btn-sm" onclick="runWorkflowStage('stage4_close')">Execute Stage 4</button>
+            </div>
+          </div>
+          <div class="workflow-output-box" id="workflow-output-box">
+            <span class="text-muted">Ready. Requires the simulated multi-VLAN fleet (<code>include_simulated_fleet: true</code>) for 5-host outage playback; live-only mode safely protects your real Home Wi-Fi topology.</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Active Incidents & Recovery History -->
+      <div class="grid-2-col" style="margin-bottom: 20px;">
+        <div id="incidents-table-container"></div>
+        <div id="recovery-table-container"></div>
+      </div>
+
+      <!-- Main Fleet Inventory & 5-Trigger Telemetry Table -->
+      <div id="devices-table-container" style="margin-bottom: 20px;"></div>
+
+      <!-- Validation & Fault Injection Testing Console (TC-001 - TC-010) -->
+      <section class="panel console-panel" data-collapsible="true">
+        <div class="panel-header">
+          <h3>Validation &amp; Fault Injection Testing Console (TC-001 &ndash; TC-010)</h3>
+          <span class="badge badge-info">Sandbox Safe</span>
+        </div>
+        <div class="console-body">
+          <p class="console-desc">
+            Inject deterministic faults against the simulated multi-VLAN fleet (active when <code>include_simulated_fleet: true</code>) to validate hysteresis confirmation, flap suppression, correlation scopes, and recovery policies.
+          </p>
+          <div class="scenario-btn-grid">
+            <button class="btn btn-danger btn-sm" onclick="injectScenarioFault({ target_device_id: 'dev-eng-101', trigger_type: 'PHYSICAL_LINK', cycles: 6, message: 'TC-001: Single host link failure' }, 'TC-001: Single Host Link Fault')">TC-001 / TC-002: Host Link Fault</button>
+            <button class="btn btn-warning btn-sm" onclick="injectScenarioFault({ target_vlan_id: 10, trigger_type: 'DEFAULT_GATEWAY', cycles: 6, message: 'TC-005: VLAN-10 switch/gateway failure' }, 'TC-005: VLAN-10 Outage')">TC-005: VLAN-10 Outage</button>
+            <button class="btn btn-danger btn-sm" onclick="injectScenarioFault({ trigger_type: 'UPSTREAM_WAN', cycles: 6, message: 'TC-006: Upstream ISP WAN outage' }, 'TC-006: ISP Upstream WAN Outage')">TC-006: ISP Upstream Outage</button>
+            <button class="btn btn-outline btn-sm" onclick="injectScenarioFault({ target_device_id: 'dev-eng-102', trigger_type: 'DNS_RESOLUTION', cycles: 2, message: 'TC-007: Transient 2-cycle DNS flap' }, 'TC-007: 2-Cycle Flap (Suppressed)')">TC-007: 2-Cycle Flap</button>
+            <button class="btn btn-outline btn-sm" onclick="injectScenarioFault({ target_device_id: 'dev-eng-102', trigger_type: 'DNS_RESOLUTION', cycles: 5, message: 'TC-010: DNS lookup failure for auto-healing' }, 'TC-010: DNS Auto-Heal')">TC-010: DNS Failure</button>
+            <button class="btn btn-primary btn-sm" onclick="clearScenarioFaults()">Clear Injections &amp; Resume</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- VIEW 2: PATCH LIFECYCLE MANAGEMENT -->
+    <div id="tab-patching" class="tab-view-content" style="display: none;">
+      <div id="patches-table-container"></div>
+    </div>
+
+    <!-- VIEW 3: HISTORICAL TELEMETRY AUDIT TRAIL -->
+    <div id="tab-telemetry" class="tab-view-content" style="display: none;">
+      <div id="telemetry-table-container"></div>
+    </div>
+
+    <!-- VIEW 4: ON-CALL ALERTS & ESCALATIONS -->
+    <div id="tab-alerts" class="tab-view-content" style="display: none;">
+      <div id="alerts-table-container"></div>
+    </div>
+
+    <!-- VIEW 5: REAL HOME WI-FI DISCOVERY & GMAIL ESCALATION SETUP -->
+    <div id="tab-wifi" class="tab-view-content" style="display: none;">
+      <div class="grid-2-col" style="margin-bottom: 20px;">
+        <!-- Panel 1: Home Wi-Fi LAN Device Discovery & Monitoring -->
+        <section class="panel">
+          <div class="panel-header">
+            <h3>Home Wi-Fi Real Device Discovery &amp; Live Monitor</h3>
+            <span class="badge badge-success" id="lan-device-count-badge">0 REAL DEVICES</span>
+          </div>
+          <div class="panel-body">
+            <p class="console-desc">
+              Scan your active Home Wi-Fi subnet via ARP + ICMP probes or register a phone, router, smart TV, or laptop by IP to track real-time <strong>UP / DOWN</strong> status.
+            </p>
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 10px; margin-bottom: 12px; border: 1px solid var(--border-color); border-radius: var(--border-radius-xs); background: var(--bg-main);">
+              <label class="noc-checkbox-row" for="lan-auto-discover-toggle">
+                <input type="checkbox" id="lan-auto-discover-toggle" onchange="toggleLanAutoDiscover(this.checked)" />
+                <span><strong>Auto-Discover &amp; Monitor Connected Wi-Fi Devices</strong> (every 30s + DHCP IP auto-sync by MAC)</span>
+              </label>
+              <span class="badge badge-info" id="lan-auto-discover-badge">MANUAL SCAN</span>
+            </div>
+            <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 14px;">
+              <button class="btn btn-primary" id="btn-scan-wifi" onclick="scanHomeWifiDevices(true)">Scan Home Wi-Fi</button>
+              <button class="btn btn-outline btn-sm" id="btn-scan-wifi-full" onclick="scanHomeWifiDevices(false)">Full /24 Subnet Sweep</button>
+              <span class="text-muted font-mono" id="wifi-scan-status" style="font-size: 11px;">Ready to scan local Wi-Fi</span>
+            </div>
+
+            <div id="wifi-discovered-list" class="wifi-device-list" style="margin-bottom: 16px;"></div>
+
+            <div class="subpanel-divider"></div>
+            <h4 class="subpanel-heading">Add Device Manually</h4>
+            <form id="manual-lan-form" onsubmit="registerManualLanDevice(event)" class="noc-form-grid">
+              <div class="noc-field">
+                <label for="lan-dev-name">Device Name</label>
+                <input id="lan-dev-name" class="table-search-input" type="text" placeholder="e.g. Shyam Phone" required />
+              </div>
+              <div class="noc-field">
+                <label for="lan-dev-ip">IP Address / Hostname</label>
+                <input id="lan-dev-ip" class="table-search-input font-mono" type="text" placeholder="e.g. 192.168.1.15" required />
+              </div>
+              <div class="noc-field">
+                <label for="lan-dev-mac">MAC Address (Optional)</label>
+                <input id="lan-dev-mac" class="table-search-input font-mono" type="text" placeholder="AA:BB:CC:DD:EE:FF" />
+              </div>
+              <div class="noc-field">
+                <label for="lan-dev-role">Device Role</label>
+                <select id="lan-dev-role" class="table-control-select">
+                  <option value="HOST">Wi-Fi Endpoint / Phone / Laptop</option>
+                  <option value="GATEWAY">Home Wi-Fi Router / Gateway</option>
+                  <option value="SWITCH">Switch / Access Point</option>
+                </select>
+              </div>
+              <div class="noc-field">
+                <label for="lan-dev-port">TCP Port (Optional)</label>
+                <input id="lan-dev-port" class="table-search-input font-mono" type="number" min="1" max="65535" placeholder="e.g. 80 or 443" />
+              </div>
+              <div class="noc-field" style="justify-content: flex-end;">
+                <button type="submit" class="btn btn-primary" id="btn-add-lan-device">Register &amp; Monitor</button>
+              </div>
+            </form>
+
+            <div class="subpanel-divider"></div>
+            <h4 class="subpanel-heading">Registered Real Wi-Fi Devices</h4>
+            <div id="wifi-registered-list" class="wifi-device-list"></div>
+          </div>
+        </section>
+
+        <!-- Panel 2: Gmail SMTP & On-Call Engineer Escalation -->
+        <section class="panel">
+          <div class="panel-header">
+            <h3>Gmail On-Call Escalation &amp; SMTP Setup</h3>
+            <span class="badge badge-info" id="smtp-status-badge">LOCAL LOG MODE</span>
+          </div>
+          <div class="panel-body">
+            <p class="console-desc">
+              When an incident cannot be solved automatically after bounded retries, it is marked <strong>ESCALATED</strong>, assigned to the On-Call Engineer, and dispatched via <strong>Google Apps Script</strong> (default zero-2FA), <strong>Brevo API</strong>, or <strong>Gmail SMTP</strong> (587 STARTTLS / 465 SSL).
+            </p>
+            <div id="smtp-readonly-notice" class="rbac-readonly-banner" style="display: none; margin-bottom: 12px;">
+              Only <strong>NOC_ADMIN</strong> users can view or modify Gmail SMTP credentials and dispatch test emails.
+            </div>
+            <form id="smtp-config-form" onsubmit="saveSmtpConfig(event)" class="noc-form-grid">
+              <div class="noc-field noc-field-full">
+                <label class="noc-checkbox-row">
+                  <input type="checkbox" id="smtp-enabled" />
+                  <span>Enable Real Email Delivery on Escalation &amp; Incidents</span>
+                </label>
+              </div>
+              <div class="noc-field noc-field-full">
+                <label for="email-delivery-mode">Email Delivery Method</label>
+                <select id="email-delivery-mode" class="table-control-select" onchange="toggleDeliveryModeFields(this.value)">
+                  <option value="GOOGLE_APPS_SCRIPT">Google Apps Script (100% Free Gmail Webhook — No 2FA)</option>
+                  <option value="BREVO_API">Brevo Email API (No Gmail 2FA Needed)</option>
+                  <option value="GMAIL_SMTP">Gmail SMTP (Requires 16-Char Google App Password)</option>
+                </select>
+              </div>
+              <div class="noc-field noc-field-full" id="apps-script-field">
+                <label for="apps-script-url">Google Apps Script Web App URL (https://script.google.com/macros/s/.../exec)</label>
+                <input id="apps-script-url" class="table-search-input font-mono" type="password" placeholder="Paste Web App URL (leave blank to keep existing)" autocomplete="off" />
+              </div>
+              <div class="noc-field" id="sender-email-field" style="display: none;">
+                <label for="smtp-user">Sender Email Address</label>
+                <input id="smtp-user" class="table-search-input font-mono" type="email" placeholder="e.g. shyamravi.1805@gmail.com" />
+              </div>
+              <div class="noc-field" id="brevo-key-field" style="display: none;">
+                <label for="brevo-api-key">Brevo API Key (xkeysib-...)</label>
+                <input id="brevo-api-key" class="table-search-input font-mono" type="password" placeholder="Paste Brevo API Key (leave blank to keep existing)" autocomplete="new-password" />
+              </div>
+              <div class="noc-field gmail-only-field" style="display: none;">
+                <label for="smtp-password">Gmail 16-Char App Password</label>
+                <input id="smtp-password" class="table-search-input font-mono" type="password" placeholder="Leave blank to keep existing" autocomplete="new-password" />
+              </div>
+              <div class="noc-field gmail-only-field" style="display: none;">
+                <label for="smtp-host">SMTP Host</label>
+                <input id="smtp-host" class="table-search-input font-mono" type="text" value="smtp.gmail.com" />
+              </div>
+              <div class="noc-field gmail-only-field" style="display: none;">
+                <label for="smtp-port">SMTP Port (587 TLS / 465 SSL)</label>
+                <input id="smtp-port" class="table-search-input font-mono" type="number" value="587" />
+              </div>
+              <div class="noc-field">
+                <label for="oncall-name">On-Call Engineer Name</label>
+                <input id="oncall-name" class="table-search-input" type="text" placeholder="e.g. R. Shyamkumar (Primary On-Call)" required />
+              </div>
+              <div class="noc-field">
+                <label for="oncall-email">On-Call Engineer Email</label>
+                <input id="oncall-email" class="table-search-input font-mono" type="email" placeholder="engineer@gmail.com" required />
+              </div>
+              <div class="noc-field noc-field-full" style="flex-direction: row; gap: 10px; align-items: center; margin-top: 4px;">
+                <button type="submit" class="btn btn-primary" id="btn-save-smtp">Save Email Config</button>
+                <button type="button" class="btn btn-outline" id="btn-test-smtp" onclick="sendSmtpTestEmail()">Send Test Email</button>
+                <span class="text-muted" id="smtp-pw-state" style="font-size: 11px;"></span>
+              </div>
+              <div id="smtp-test-feedback" class="noc-field noc-field-full" style="display: none; padding: 8px 10px; border-radius: var(--border-radius-xs); font-size: 12px;"></div>
+            </form>
+            <div class="subpanel-divider"></div>
+            <div class="text-muted" id="email-setup-guide" style="font-size: 11px; line-height: 1.55;">
+              <strong>Brevo Setup (No 2FA Needed):</strong> Sign up free at <code>brevo.com</code> (300 emails/day) &rarr; verify your Sender Email once under <em>Senders, Domains &amp; Dedicated IPs</em> &rarr; create an API Key (<code>xkeysib-...</code>) under <em>SMTP &amp; API &rarr; API Keys</em> &rarr; paste it above, check Enable, and click <strong>Send Test Email</strong>.
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- VIEW 6: PERSISTENT ACTION DOCUMENTATION LEDGER -->
+    <div id="tab-docs" class="tab-view-content" style="display: none;">
+      <section class="panel" style="margin-bottom: 14px;">
+        <div class="panel-header">
+          <h3>Automated Incident &amp; Recovery Action Documentation</h3>
+          <div style="display: flex; gap: 8px; align-items: center;">
+            <button class="btn btn-primary btn-sm" id="btn-export-docs" onclick="exportActionDocumentation()">Export Audit Report (.md)</button>
+          </div>
+        </div>
+        <div class="panel-body" style="padding: 10px 18px;">
+          <span class="console-desc" style="margin: 0;">
+            Every state change, incident creation, self-healing attempt, auto-closure, on-call engineer assignment, and Gmail notification is permanently logged below in SQLite for auditing and post-incident review.
+          </span>
+        </div>
+      </section>
+      <div id="docs-table-container"></div>
+    </div>
+
+    <!-- VIEW 7: ACCESS & RBAC AUDIT TRAIL (NOC_ADMIN ONLY) -->
+    <div id="tab-audit" class="tab-view-content" style="display: none;">
+      <div id="audit-table-container"></div>
+    </div>
+
+    <!-- VIEW 6: THEME & COLOR CONFIGURATION (SINGLE COMPONENT) -->
+    <div id="tab-settings" class="tab-view-content" style="display: none;">
+      <div id="theme-config-container"></div>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div>Autonomous Network Monitoring & Self-Healing Recovery System • BITS Pilani WILP Dissertation</div>
+    <div>Software Specification v1.1 • Enterprise Clean Architecture with Server-Side Pagination</div>
+  </footer>
+
+  <!-- Modular UI Core & Components -->
+  <script src="/static/js/core/ThemeTokens.js?v=6"></script>
+  <script src="/static/js/components/ThemeComponent.js?v=6"></script>
+  <script src="/static/js/components/BadgeComponent.js?v=6"></script>
+  <script src="/static/js/components/ToastComponent.js?v=6"></script>
+  <script src="/static/js/components/FormControls.js?v=6"></script>
+  <script src="/static/js/components/CollapsiblePanelComponent.js?v=6"></script>
+  <script src="/static/js/components/AnalyticsWidgetsComponent.js?v=6"></script>
+  <script src="/static/js/components/TopologyMapComponent.js?v=20"></script>
+  <script src="/static/js/components/DataTableComponent.js?v=6"></script>
+  <script src="/static/js/components/NavigationComponent.js?v=13"></script>
+  <script src="/static/js/app.js?v=23"></script>
+</body>
+</html>

@@ -1,0 +1,51 @@
+/*
+ * tokens.css
+ * Single Source of Truth for NOC Design Tokens (Colors, Surfaces, Typography, Elevation).
+ * Changing a token here propagates across the Login Screen, Dashboard, Badges, Canvas, and Controls.
+ */
+:root {
+  /* Core Surfaces & Typography */
+  --bg-main: #0B0F19;
+  --bg-card: #131B2E;
+  --bg-card-hover: #1A243E;
+  --bg-surface-translucent: rgba(19, 27, 46, 0.86);
+  --bg-hud: rgba(19, 27, 46, 0.72);
+  --bg-table-header: rgba(11, 15, 25, 0.6);
+  --border-color: #232E4A;
+  --border-subtle: rgba(35, 46, 74, 0.5);
+  --text-main: #E2E8F0;
+  --text-muted: #8E9BB2;
+  --text-inverse: #FFFFFF;
+
+  /* Brand & Semantic Palette */
+  --color-primary: #3B82F6;
+  --color-primary-hover: #2563EB;
+  --color-success: #10B981;
+  --color-warning: #F59E0B;
+  --color-danger: #EF4444;
+  --color-info: #06B6D4;
+  --color-purple: #8B5CF6;
+  --color-packet: #38BDF8;
+
+  /* RGB Channels for Alpha Composing (kept in sync by ThemeTokens.js) */
+  --color-primary-rgb: 59, 130, 246;
+  --color-success-rgb: 16, 185, 129;
+  --color-warning-rgb: 245, 158, 11;
+  --color-danger-rgb: 239, 68, 68;
+  --color-info-rgb: 6, 182, 212;
+  --color-purple-rgb: 139, 92, 246;
+  --border-color-rgb: 35, 46, 74;
+
+  /* Typography & Radii */
+  --font-mono: 'JetBrains Mono', monospace;
+  --font-sans: 'Plus Jakarta Sans', sans-serif;
+  --border-radius: 8px;
+  --border-radius-sm: 6px;
+  --border-radius-xs: 4px;
+  --border-radius-lg: 12px;
+
+  /* Shadows */
+  --shadow-card: 0 24px 60px rgba(0, 0, 0, 0.55);
+  --shadow-toast: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+

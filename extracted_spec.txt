@@ -1,0 +1,851 @@
+ SOFTWARESPECIFICATION DOCUMENT
+Real-time Network Monitoring, Fault Detection,Incident Correlation and Self-Healing Recovery Systemwith Integrated Patch Management
+Project / Dissertation Specification
+Prepared from the supplied Dissertation Outline and Project Outline Presentation
+Student: R. Shyamkumar  |  BITS ID: 2022WA86132Course: CSIWZG628T  |  BITS Pilani – WILP DivisionSupervisor: Akkash Joseph Rajan  |  Additional Examiner: Gopi M
+Version 1.1  •  21 November 2026  •  Status: Architecture Baseline
+Document Control
+Item
+Details
+Document title
+Software Specification Document – Real-time Network Monitoring and Self-Healing System
+Version
+1.0
+Status
+Draft for review
+Source material
+Project_outline_Presentation_2022WA86132_v2.pptx; 2022WA86132.docx
+Project area
+Computer Networks / Network Management and Monitoring
+Intended readers
+Project supervisor, project owner, developers, testers and reviewers
+Revision History
+Version
+Date
+Description
+1.0
+21-Nov-2026
+Revised specification: architecture baseline, engineering standards and same-day prototype plan.
+How to Read This Specification
+This document converts the supplied dissertation outline and presentation into a structured software specification. Requirements are stated at the level supported by those sources. Details not specified in the source material—such as exact API routes, database schemas, numerical performance targets, SMTP configuration and detailed recovery command mappings—are marked as TBD (To Be Defined) rather than assumed.
+Contents
+Introduction and Purpose
+Project Scope and Objectives
+System Context and Architecture
+End-to-End Workflow
+Functional Requirements
+Business Rules and State Models
+Data and Configuration Requirements
+External Interfaces and Technology Stack
+Dashboard and Reporting Requirements
+Non-Functional Requirements
+Validation and Acceptance Criteria
+Constraints, Assumptions, Risks and Open Items
+Implementation Plan
+Glossary and Source Traceability
+1. Introduction and Purpose
+1.1 Project Overview
+The project is an integrated application for monitoring network connectivity, detecting network faults, correlating related incidents to identify likely root causes, applying bounded policy-driven recovery, notifying on-call engineers, and managing software patches with post-deployment health verification and rollback.
+1.2 Background
+Enterprise and campus LANs can experience physical link outages, DHCP lease expiry, gateway failures, DNS failures and upstream connectivity outages. Traditional monitoring solutions may report symptoms but still require administrators to diagnose and repair incidents manually. Patch management is often performed separately, even though outdated operating systems, firmware and drivers can affect stability and updates can themselves introduce outages.
+1.3 Purpose of This Document
+This specification defines the expected system capabilities, workflows, functional behaviour, technology choices, scope boundaries and validation approach for the proposed prototype. It is intended to guide implementation and testing and to provide a common reference for project review.
+2. Project Scope and Objectives
+2.1 In-Scope Capabilities
+Monitor a real host Wi-Fi adapter and a simulated multi-VLAN fleet.
+Discover and monitor devices using parallel ICMP ping and ARP-cache analysis.
+Detect five fault categories: physical link, default gateway, upstream WAN, DHCP leasing and DNS resolution.
+Use a deterministic state engine with hysteresis to reduce false alarms.
+Correlate related failures using network topology and classify likely scope as host, VLAN or ISP/upstream.
+Apply policy-driven recovery with cool-down timers, bounded retries and a read-only host sandbox.
+Send asynchronous SMTP email alerts to on-call engineers and escalate when automated recovery is exhausted.
+Inventory OS, firmware and driver versions; compare with approved baselines; rank risk; schedule patch deployment; verify health; and roll back if health degrades.
+Provide a live web dashboard, updated through WebSockets, showing device status and the monitoring-to-recovery lifecycle.
+Validate the prototype using fault injection on real Wi-Fi infrastructure and simulated VLAN segments.
+2.2 Out of Scope
+Intrusion detection.
+WAN traffic engineering.
+Changes to production environments.
+Production patch deployment: patch management is tested only in the simulated environment.
+2.3 Project Objectives
+Study transient LAN failure causes involving link, default gateway, WAN, DHCP and DNS.
+Design dual-mode telemetry and multi-tier discovery using ICMP probes and ARP-cache analysis.
+Develop a five-trigger deterministic state engine using three failed cycles to confirm a fault and two healthy cycles to resolve it.
+Build topology-based correlation to distinguish host, VLAN-wide and ISP-level incidents.
+Implement policy-driven recovery with safety bounds and asynchronous SMTP alerts.
+Integrate patch inventory, baseline comparison, risk ranking, scheduled deployment, health verification and rollback.
+Validate the prototype using discovery time, root-cause accuracy and resolution time.
+3. System Context and Architecture
+3.1 Operating Context
+The prototype operates in two monitoring modes: (1) a real host Wi-Fi adapter and (2) a simulated multi-VLAN fleet. Real host telemetry is used for the host adapter context; simulated hosts or virtual machines provide controlled segment-wide, upstream and patch-management test scenarios. No production-environment changes are permitted.
+3.2 Logical Architecture
+Layer / Component
+Primary responsibility
+Key inputs / outputs
+1. Telemetry & Discovery
+Collect link and reachability information; discover devices.
+Link state, ICMP results, ARP cache, DHCP lease and DNS lookup information.
+2. Fault State Engine
+Evaluate five triggers and apply hysteresis.
+Probe results → Healthy, Suspect, Confirmed or Resolved state.
+3. Incident Correlation
+Correlate events using topology.
+Confirmed faults and topology → host, VLAN or ISP/upstream root-cause classification.
+4. Recovery Engine
+Apply configured, bounded remediation policies.
+Fault type and root-cause category → recovery attempt and outcome.
+5. Alert Engine
+Notify on-call engineers asynchronously.
+Confirmed fault, root cause and recovery exhaustion → SMTP email/escalation.
+6. Patch Management
+Inventory, compare, rank, schedule, verify and roll back patches.
+OS/firmware/driver versions and approved baselines → patch status/outcome.
+7. Dashboard
+Present live operational state.
+Device status, faults, root causes, recovery actions, alerts and patch status.
+3.3 High-Level Data Flow
+Collect telemetry from the real host adapter and simulated network fleet.
+Discover devices and evaluate the five fault triggers.
+Update each device's fault state using the defined hysteresis rules.
+Correlate related confirmed failures against the network topology.
+Create a consolidated incident with the most likely root-cause scope.
+Run the applicable recovery policy within configured safety limits.
+Send email alerts asynchronously; escalate when recovery attempts are exhausted.
+Run patch-management workflows in the simulated environment and verify host health after deployment.
+Publish live state and outcomes to the dashboard using WebSockets.
+3.4 Deployment / Environment View
+The proposed application backend is Python 3.11+ with FastAPI and WebSockets. The prototype uses SQLite through SQLAlchemy for data storage, YAML for policies and thresholds, and an HTML/Chart.js dashboard. The precise deployment topology, service process model, operating-system support matrix and packaging approach are TBD.
+4. End-to-End Workflow
+Stage
+Name
+Expected behaviour
+1
+Telemetry
+Collect host and simulated-fleet telemetry; perform ICMP and ARP-based discovery.
+2
+State engine
+Evaluate five triggers and transition device state using 3-failure / 2-healthy hysteresis.
+3
+Correlation
+Determine whether the failure pattern indicates an isolated host, VLAN segment or ISP/upstream issue.
+4
+Recovery and alerts
+Execute a policy-selected bounded recovery action and independently send SMTP alerts.
+5
+Patch management
+Inventory versions, compare baselines, rank risk, schedule deployment, verify health and roll back on degradation.
+6
+Dashboard
+Show the live status of devices, faults, incidents, recovery, alerts and patch operations.
+5. Functional Requirements
+5.1 Telemetry and Device Discovery
+ID
+Requirement
+Priority
+FR-TEL-001
+The system shall support telemetry from a real host Wi-Fi adapter.
+Must
+FR-TEL-002
+The system shall support a simulated multi-VLAN fleet for controlled testing.
+Must
+FR-TEL-003
+The system shall perform ICMP ping and ARP-cache discovery in parallel.
+Must
+FR-TEL-004
+The system shall retain current device reachability/status for downstream fault evaluation and dashboard display.
+Must
+FR-TEL-005
+The system shall collect or derive link state, ICMP reachability, ARP-cache information, DHCP lease status and DNS lookup results.
+Must
+5.2 Fault Detection and State Engine
+ID
+Requirement
+Priority
+FR-DET-001
+The system shall evaluate physical link status.
+Must
+FR-DET-002
+The system shall evaluate default-gateway reachability.
+Must
+FR-DET-003
+The system shall evaluate upstream WAN reachability.
+Must
+FR-DET-004
+The system shall evaluate DHCP lease status.
+Must
+FR-DET-005
+The system shall evaluate DNS resolution.
+Must
+FR-DET-006
+The system shall represent each device's fault state as Healthy, Suspect, Confirmed or Resolved.
+Must
+FR-DET-007
+The system shall confirm a fault only after three failed monitoring cycles.
+Must
+FR-DET-008
+The system shall mark a fault Resolved only after two healthy monitoring cycles.
+Must
+FR-DET-009
+The system shall suppress incident confirmation from brief/transient failures that do not meet the hysteresis threshold.
+Must
+5.3 Incident Correlation and Root-Cause Classification
+ID
+Requirement
+Priority
+FR-COR-001
+The system shall use network topology to correlate related device failures.
+Must
+FR-COR-002
+The system shall classify an isolated device failure as a host-level fault when VLAN peers remain healthy.
+Must
+FR-COR-003
+The system shall classify a concurrent failure affecting multiple devices on one segment as a VLAN-wide fault.
+Must
+FR-COR-004
+The system shall classify an upstream outage when local links/gateways are healthy but upstream reachability fails across segments.
+Must
+FR-COR-005
+The system shall consolidate related symptoms into one incident/root-cause view rather than generating a separate independent alarm for every affected host.
+Must
+Scenario
+Observed pattern
+Likely root-cause category
+Isolated host fault
+One device fails while peers on its VLAN remain healthy.
+Adapter, DHCP lease or local configuration.
+VLAN-wide failure
+Many devices on one segment fail together.
+Access switch, VLAN or segment gateway.
+ISP / upstream outage
+Local links and gateways are healthy, but upstream reachability fails across segments.
+Provider or WAN.
+5.4 Self-Healing Recovery
+ID
+Requirement
+Priority
+FR-REC-001
+The recovery engine shall select an action according to a policy associated with the detected fault type.
+Must
+FR-REC-002
+The recovery engine shall enforce a cool-down period to prevent repeated rapid actions.
+Must
+FR-REC-003
+The recovery engine shall enforce a bounded retry limit and stop retrying when the limit is exhausted.
+Must
+FR-REC-004
+The recovery implementation shall operate within the stated read-only host sandbox safety boundary.
+Must
+FR-REC-005
+The system shall record the recovery attempt and its outcome for dashboard visibility and validation.
+Must
+FR-REC-006
+The system shall escalate the incident when automatic recovery is exhausted.
+Must
+The outline identifies subprocess-based recovery and Windows commands such as ipconfig and netsh as implementation technologies. It does not define the exact fault-to-command mapping, command arguments, privilege model or rollback behaviour for each recovery action. These must be specified and approved before implementation. Production changes are outside project scope.
+5.5 Alert and Escalation
+ID
+Requirement
+Priority
+FR-ALT-001
+The system shall send asynchronous SMTP email notifications to on-call engineers for confirmed faults.
+Must
+FR-ALT-002
+The notification shall include the confirmed fault and its correlated root cause.
+Must
+FR-ALT-003
+Alert processing shall run separately from recovery so email delivery does not delay recovery execution.
+Must
+FR-ALT-004
+The system shall escalate when automated recovery attempts are exhausted.
+Must
+5.6 Integrated Patch Management
+ID
+Requirement
+Priority
+FR-PAT-001
+The system shall inventory operating-system, firmware and driver versions for monitored hosts.
+Must
+FR-PAT-002
+The system shall compare inventoried versions with an approved baseline.
+Must
+FR-PAT-003
+The system shall identify hosts that differ from the approved baseline.
+Must
+FR-PAT-004
+The system shall rank identified patch gaps by risk.
+Must
+FR-PAT-005
+The system shall support deployment in a planned/scheduled maintenance window.
+Must
+FR-PAT-006
+The system shall perform health verification after patch deployment.
+Must
+FR-PAT-007
+The system shall initiate rollback when post-deployment health drops.
+Must
+FR-PAT-008
+Patch deployment and rollback testing shall be limited to the simulated environment.
+Must
+The source documents specify the patch lifecycle but do not identify a patch repository, package format, update provider, exact risk-scoring formula, scheduling interface or rollback mechanism. These are open design items.
+5.7 Live Dashboard
+ID
+Requirement
+Priority
+FR-DASH-001
+The system shall provide a live web dashboard.
+Must
+FR-DASH-002
+The dashboard shall receive live updates through WebSockets.
+Must
+FR-DASH-003
+The dashboard shall present device status and detected faults.
+Must
+FR-DASH-004
+The dashboard shall present correlated root causes/incidents.
+Must
+FR-DASH-005
+The dashboard shall present recovery actions and outcomes.
+Must
+FR-DASH-006
+The dashboard shall present alert and escalation status.
+Must
+FR-DASH-007
+The dashboard shall present patch status and verification/rollback outcomes.
+Must
+6. Business Rules and State Models
+6.1 Fault-State Transition Rules
+Current state
+Condition
+Next state / action
+Healthy
+A failed check is observed, but confirmation threshold is not reached.
+Suspect
+Suspect
+Failures reach 3 consecutive monitoring cycles.
+Confirmed
+Suspect
+Checks return healthy before confirmation threshold.
+Healthy (exact reset behaviour to be confirmed).
+Confirmed
+Two healthy monitoring cycles are observed.
+Resolved
+Resolved
+A new fault is detected in a later monitoring period.
+New Suspect cycle (incident lifecycle detail TBD).
+The source explicitly defines the thresholds (3 failed cycles to confirm; 2 healthy cycles to resolve) and the four states. It does not specify how counters reset after intermittent success/failure, whether Resolved is terminal, or how repeated incidents are deduplicated. Those behaviours require confirmation.
+6.2 Correlation Rules
+Host-level: a single device is unhealthy while its peers on the same VLAN remain healthy.
+VLAN-level: multiple devices on one network segment fail together.
+ISP/upstream-level: local links and gateways remain healthy while upstream connectivity is unavailable across segments.
+The intended result is a consolidated root cause per incident, reducing alarm duplication.
+6.3 Recovery Safety Rules
+A recovery action must be selected by a fault-specific policy.
+A cool-down timer must prevent repeated immediate execution.
+Retries must be limited; recovery must stop after the configured maximum.
+The host sandbox is described as read-only in the outline. The precise permitted operations and enforcement mechanism must be documented before implementation.
+No recovery or patch operation may modify a production environment within this project scope.
+6.4 Patch Lifecycle Rules
+Collect OS, firmware and driver version inventory.
+Compare each version with the approved baseline.
+Identify and risk-rank deviations.
+Schedule deployment in a planned window.
+Verify host health using the monitoring subsystem.
+Automatically roll back if health degrades.
+7. Data and Configuration Requirements
+The source specifies SQLite through SQLAlchemy for storing events and state, and YAML for policies and thresholds. It does not provide a final relational schema. The following logical records are therefore proposed as data groups, not confirmed table definitions.
+Logical data group
+Minimum information indicated by the project
+Status
+Device inventory
+Device identity, host/adapter information, simulated/real mode, current status and VLAN/segment association.
+Fields/schema TBD
+Telemetry observations
+Timestamped link, ICMP, ARP, DHCP and DNS observations.
+Fields/schema TBD
+Fault state
+Trigger type, current state, failure/healthy counters and state-change time.
+Fields/schema TBD
+Incident
+Correlated scope (host/VLAN/ISP), likely root cause, affected devices and incident status.
+Fields/schema TBD
+Recovery execution
+Selected policy, action, attempt count, cool-down, execution result and escalation state.
+Fields/schema TBD
+Alert record
+Recipient/on-call target, fault/root-cause summary, send status and escalation status.
+Fields/schema TBD
+Patch inventory
+OS, firmware and driver versions; approved baseline and deviation.
+Fields/schema TBD
+Patch execution
+Schedule, deployment status, post-deployment health and rollback result.
+Fields/schema TBD
+Policy configuration
+Fault-to-action policy, thresholds, cool-downs and retry limits.
+YAML; exact structure TBD
+7.1 Data Retention and Audit
+The source requires storage of events and state but does not define retention periods, archival, audit-event fields, access controls or data deletion rules. These items are TBD.
+8. External Interfaces and Technology Stack
+Area
+Technology / interface
+Purpose from source
+Language / backend
+Python 3.11+, FastAPI
+Core application and backend services.
+Live updates
+WebSockets
+Push live status updates to the dashboard.
+Data store / ORM
+SQLite via SQLAlchemy
+Store events and state.
+Configuration
+YAML
+Store policies and thresholds.
+Host telemetry
+psutil
+Collect system/link information.
+ICMP
+icmplib
+Perform ICMP reachability probes.
+ARP
+scapy
+ARP analysis and discovery.
+DNS
+dnspython
+Perform DNS checks.
+Concurrency
+asyncio
+Run concurrent monitoring work.
+State machine
+transitions
+Implement fault state transitions.
+Topology correlation
+networkx
+Represent topology and identify host/VLAN/ISP failure scope.
+Recovery
+subprocess; ipconfig / netsh
+Execute bounded recovery commands in the prototype.
+Email
+aiosmtplib / SMTP
+Send asynchronous engineer alerts.
+Version inventory
+PowerShell / WMI
+Collect OS, firmware and driver version information.
+Dashboard
+HTML + Chart.js
+Present live operational status and visualizations.
+Testing
+Simulated VLAN hosts or VMs; Wireshark; pytest
+Fault injection, packet verification and automated testing.
+8.1 Interface Details Not Yet Defined
+Exact FastAPI routes, request/response formats and WebSocket message schema.
+SMTP server, port, TLS/authentication method, sender identity and recipient configuration.
+Exact telemetry sampling interval, probe timeout and discovery subnet boundaries.
+YAML policy schema, default thresholds, cool-down duration and retry count.
+Exact patch deployment source, installation command and rollback procedure.
+Authentication, authorization and dashboard session requirements.
+9. Dashboard and Operational Views
+The dashboard is expected to make the complete detect–diagnose–alert–fix–patch lifecycle visible. The source does not prescribe exact screen layouts or navigation. The following content areas are derived directly from the specified outputs.
+Dashboard area
+Information to display
+Fleet overview
+Real host and simulated fleet status; device reachability.
+Device details
+Link state, ICMP reachability, ARP information, DHCP status and DNS status where available.
+Fault monitoring
+Five trigger categories and current Healthy/Suspect/Confirmed/Resolved state.
+Incident view
+Consolidated incident, affected scope and likely host/VLAN/ISP root cause.
+Recovery view
+Policy action, attempt count, cool-down/retry status and outcome.
+Alert view
+Email notification status and escalation when recovery is exhausted.
+Patch view
+Installed versions, baseline differences, risk ranking, scheduled deployment, health verification and rollback status.
+10. Non-Functional Requirements
+The supplied materials establish several quality goals but do not provide numeric service-level targets. The requirements below are qualitative until targets are agreed.
+ID
+Quality attribute
+Requirement / constraint
+NFR-001
+Timeliness
+Telemetry and dashboard updates should support the intended real-time monitoring workflow. Sampling and update intervals are TBD.
+NFR-002
+Reliability
+Hysteresis shall reduce false fault confirmation caused by brief link flaps.
+NFR-003
+Safety
+Recovery shall be policy-driven, use cool-downs and bounded retries, and remain within the defined sandbox boundary.
+NFR-004
+Isolation
+Alert processing shall be asynchronous and shall not delay recovery.
+NFR-005
+Maintainability
+Policies and thresholds shall be configurable through YAML.
+NFR-006
+Observability
+The system shall retain sufficient event/state information to inspect detection, correlation, recovery and patch outcomes.
+NFR-007
+Testability
+The system shall support simulated VLAN hosts/VMs and fault injection for repeatable validation.
+NFR-008
+Compatibility
+The prototype technology stack targets Python 3.11+ and Windows-oriented recovery/version inventory tools as specified.
+NFR-009
+Scalability
+The project compares against mature scalable tools but defines a prototype scope; supported device count and throughput are TBD.
+11. Validation and Acceptance Criteria
+11.1 Validation Environment
+Real Wi-Fi infrastructure / host Wi-Fi adapter.
+Simulated VLAN segments using simulated hosts or virtual machines.
+Fault injection to create controlled link, gateway, DHCP, DNS, VLAN-wide and upstream failures.
+pytest for automated tests and Wireshark for network-behaviour verification.
+11.2 Required Test Scenarios
+Test ID
+Scenario
+Expected result
+TC-001
+Single-host physical link failure.
+The physical-link trigger detects the failure; the fault becomes Confirmed only after 3 failed cycles.
+TC-002
+Single-host default-gateway failure.
+Gateway trigger identifies the affected host; peer status supports host-level correlation.
+TC-003
+DHCP lease fault on one host.
+DHCP trigger reports the host fault and state transitions follow hysteresis.
+TC-004
+DNS resolution failure.
+DNS trigger detects resolution failure and records the resulting state.
+TC-005
+Multiple devices fail on one VLAN.
+Correlation identifies a VLAN-wide incident rather than treating every device as an unrelated root cause.
+TC-006
+Upstream outage across segments while local links/gateways remain healthy.
+Correlation identifies an ISP/upstream incident.
+TC-007
+Brief link flap shorter than confirmation threshold.
+The fault is not confirmed; hysteresis suppresses the transient alarm.
+TC-008
+Recovery action repeatedly fails until retry limit is reached.
+Recovery stops after bounded retries and the incident is escalated.
+TC-009
+Patch deployment causes a forced health drop in simulation.
+The monitoring subsystem detects degraded health and rollback is triggered.
+TC-010
+Recovery and email notification occur for the same confirmed incident.
+Email processing is asynchronous and does not block recovery.
+11.3 Measures
+Measure
+Definition in project context
+Target
+Discovery time
+Time taken to discover devices and detect faults.
+TBD – establish baseline and acceptance threshold.
+Root-cause accuracy
+How often the system correctly identifies host, VLAN or ISP scope.
+TBD – define test dataset and minimum accuracy.
+Resolution time
+Time from confirmed fault to verified recovery.
+TBD – define measurement boundary and target.
+11.4 Acceptance Summary
+All five fault triggers are implemented and can be demonstrated in the stated test environment.
+The 3-failure confirmation and 2-healthy resolution hysteresis behaviour is demonstrated.
+The three correlation scenarios (host, VLAN and ISP/upstream) are demonstrated.
+Recovery is policy-driven and bounded by cool-down and retry controls; exhausted recovery is escalated.
+SMTP alerts are sent asynchronously with confirmed fault and root-cause details.
+Patch inventory, baseline comparison, risk ranking, scheduled deployment, health verification and rollback are demonstrated in simulation only.
+The live dashboard shows device, fault, incident, recovery, alert and patch status.
+Discovery time, root-cause accuracy and resolution time are measured and documented.
+12. Constraints, Assumptions, Risks and Open Items
+12.1 Constraints Explicitly Stated in the Source
+The prototype uses real host Wi-Fi telemetry plus a simulated multi-VLAN fleet.
+Patching is tested only in the simulated environment.
+No changes are made to production environments.
+Intrusion detection and WAN traffic engineering are excluded.
+The specified technology stack is Python 3.11+, FastAPI, SQLite/SQLAlchemy, YAML and the listed supporting libraries.
+12.2 Assumptions to Confirm
+A Windows host is available for the specified ipconfig/netsh and PowerShell/WMI integration.
+The test environment permits ICMP probing and ARP inspection for the selected test subnet.
+Simulated VLAN hosts or VMs can be configured to reproduce the planned fault scenarios.
+SMTP connectivity and authorized on-call recipient details will be available for testing.
+12.3 Risks
+Risk
+Potential impact
+Suggested project control
+False positives from transient network conditions
+Unnecessary incidents or recovery attempts.
+Use the defined hysteresis and validate with brief link-flap tests.
+Incorrect root-cause grouping
+Wrong remediation or misleading engineer alert.
+Test isolated-host, VLAN-wide and cross-segment upstream scenarios.
+Unsafe recovery command execution
+Unexpected changes to host/network state.
+Define and enforce the read-only sandbox boundary, allow-listed commands and simulation-only restrictions before enabling actions.
+Patch causes host degradation
+Loss of host availability.
+Patch only in simulation and verify health with automatic rollback.
+SMTP unavailable
+Engineer notification is delayed or lost.
+Record send failures and ensure escalation status is visible; retry policy is TBD.
+Unclear performance expectations
+Cannot objectively judge real-time performance or scale.
+Agree sampling intervals, device count and numeric acceptance thresholds.
+12.4 Open Items Requiring Project Decisions
+ID
+Open item
+Why it matters
+OI-001
+Define supported operating systems and host privileges.
+Required for telemetry, recovery commands and PowerShell/WMI inventory.
+OI-002
+Define monitoring interval, probe timeout and discovery scope.
+Required for predictable detection and discovery-time measurement.
+OI-003
+Define exact counter reset and state-transition behaviour.
+Required for deterministic hysteresis implementation.
+OI-004
+Define topology data source and VLAN/peer mapping.
+Required for reliable incident correlation.
+OI-005
+Define exact recovery action per fault type and the read-only sandbox enforcement.
+Required for safe implementation and testability.
+OI-006
+Define cool-down durations and retry limits.
+Required to complete recovery policy configuration.
+OI-007
+Define SMTP configuration and escalation recipients/rules.
+Required to implement and test notifications.
+OI-008
+Define patch source, deployment method, risk formula and rollback mechanism.
+Required to implement the patch lifecycle.
+OI-009
+Define database entities, retention period and audit fields.
+Required for persistence and traceability.
+OI-010
+Define API routes and WebSocket event contract.
+Required for frontend/backend integration.
+OI-011
+Define authentication and authorization requirements.
+Required before exposing dashboard or control operations.
+OI-012
+Define numeric acceptance thresholds for discovery time, root-cause accuracy and resolution time.
+Required for objective project acceptance.
+13. Original Academic Timeline (Reference Only)
+The 13-week schedule shown below is retained only because it appears in the supplied dissertation outline. It is an academic proposal, not the actual engineering delivery commitment for this implementation. The working target is to build an integrated prototype in today's development session, then validate and harden it in follow-up cycles.
+Week(s)
+Phase
+Planned target
+1
+Outline
+Literature review, outline, lab and environment decisions.
+2
+Design and development
+Telemetry and discovery engine: ICMP, ARP, real adapter and simulated fleet.
+3
+Design and development
+Five-trigger state engine with hysteresis; early detection prototype.
+4
+Design and development
+Topological correlation engine for host, VLAN and ISP scope.
+5
+Design and development
+Recovery engine, safety bounds and SMTP alert engine.
+6
+Design and development
+Patch management module and dashboard integration.
+7
+Testing
+Single-host link, gateway, DHCP and DNS fault injection; hysteresis tests.
+8
+Testing
+VLAN-wide and ISP outage scenarios; correlation accuracy.
+9
+Testing
+Recovery, escalation, patch deployment and rollback tests.
+10
+Testing
+Performance evaluation, results analysis and conclusion.
+11–12
+Review
+Submit dissertation to Supervisor and Additional Examiner; incorporate feedback.
+13
+Final report
+Final review and submission.
+14. Glossary and Source Traceability
+Term
+Meaning in this project
+ARP
+Address Resolution Protocol; used for cache analysis/discovery.
+DHCP
+Dynamic Host Configuration Protocol; lease status is monitored.
+DNS
+Domain Name System; name-resolution checks are monitored.
+ICMP
+Internet Control Message Protocol; used for reachability probes.
+ISP
+Internet Service Provider; upstream failure category.
+LAN
+Local Area Network.
+MTTR
+Mean Time To Repair.
+NOC
+Network Operations Center.
+VLAN
+Virtual Local Area Network; segment scope used in correlation.
+Hysteresis
+Confirmation/resolution thresholds that prevent brief transient failures from creating or clearing faults too quickly.
+Rollback
+Reverting a patch/update when post-deployment health degrades.
+14.1 Source Traceability
+Specification area
+Primary source location
+Project identity and title
+Dissertation outline, page 1; presentation, slide 1.
+Problem statement and motivation
+Dissertation outline, page 3; presentation, slide 2.
+End-to-end stages and inputs/outputs
+Dissertation outline, pages 3–4; presentation, slide 3.
+Telemetry, five triggers and hysteresis
+Dissertation outline, page 4; presentation, slide 4.
+Incident correlation scenarios
+Dissertation outline, page 4; presentation, slide 5.
+Recovery and alerting
+Dissertation outline, page 4; presentation, slide 6.
+Patch management lifecycle
+Dissertation outline, page 5; presentation, slide 7.
+Technology stack
+Dissertation outline, page 6; presentation, slide 10.
+Validation and scope
+Dissertation outline, page 6; presentation, slide 11.
+13-week plan
+Dissertation outline, page 7; presentation, slide 11.
+14.2 References Listed in the Dissertation Outline
+IEEE Std 802.11-2020. IEEE Standard for Information Technology: Wireless LAN Medium Access Control (MAC) and Physical Layer (PHY) Specifications. IEEE, 2021.
+IEEE Std 802.1Q-2022. IEEE Standard for Local and Metropolitan Area Networks: Bridges and Bridged Networks. IEEE, 2022.
+J. Klensin. Simple Mail Transfer Protocol. RFC 5321, IETF, October 2008.
+J. O. Kephart and D. M. Chess. The Vision of Autonomic Computing. IEEE Computer, 36(1):41–50, 2003.
+M. Souppaya and K. Scarfone. Guide to Enterprise Patch Management Planning: Preventive Maintenance for Technology. NIST SP 800-40 Rev. 4, April 2022.
+Zabbix SIA. Zabbix Documentation; The Prometheus Authors. Prometheus Documentation (tools used for comparison).
+15. Target Software Architecture and Engineering Standards
+Architecture decision: Use a modular monolith for the first implementation, organized with Clean Architecture / Ports-and-Adapters principles. This gives the project clear boundaries and testability without introducing the operational complexity of microservices. Background work and real-time updates are separated logically and can be extracted into independent processes if scale later requires it.
+15.1 Architecture Principles
+Separation of concerns: API routes, application use cases, domain rules and infrastructure adapters must not be mixed.
+Dependency direction: domain logic must not depend on FastAPI, SQLAlchemy, operating-system commands or network libraries.
+Ports and adapters: network probes, SMTP, persistence, patch execution and recovery commands are accessed through interfaces with replaceable adapters.
+Safe by default: real-host monitoring is observe-only unless an explicitly approved and allow-listed action is enabled; patch deployment remains simulation-only.
+Asynchronous I/O: use async workflows for network checks, API operations and WebSocket delivery where supported; isolate blocking OS commands in controlled worker execution.
+Configuration over hard-coding: thresholds, intervals, retry limits, cooldowns, SMTP settings and environment-specific options are validated configuration.
+Observable operations: every detection, correlation, recovery attempt, alert and patch operation has a structured event and correlation identifier.
+Testability: domain decisions are unit tested; adapters are integration tested; full workflows are exercised with deterministic simulated network fixtures.
+15.2 Logical Component Architecture
+Layer
+Responsibilities
+Presentation/API layer
+FastAPI routers, request/response schemas, dependency wiring, authentication boundary, WebSocket endpoints.
+Application layer
+Use cases/orchestrators: run monitoring cycle, evaluate fault, correlate incident, request recovery, send alert, run patch workflow.
+Domain layer
+Entities, value objects, enums, state transitions, correlation rules, policy decisions and domain events.
+Ports/interfaces
+Repository, telemetry provider, topology provider, recovery executor, patch executor, notification sender, event publisher and clock.
+Infrastructure layer
+SQLAlchemy persistence, SQLite/PostgreSQL adapter, ICMP/ARP/DNS adapters, Windows host adapter, SMTP adapter, YAML configuration.
+Worker/runtime layer
+Scheduled monitoring loop, bounded task execution, retry/cooldown enforcement, event dispatch and simulated patch/recovery workers.
+Dashboard layer
+HTML/Chart.js UI consuming REST snapshots and WebSocket event updates.
+15.3 Recommended Repository Structure
+network-monitor/├── app/│   ├── main.py│   ├── api/│   │   ├── v1/                 # REST routers and WebSocket endpoints│   │   └── dependencies.py│   ├── core/                   # settings, logging, errors, security│   ├── domain/│   │   ├── entities/│   │   ├── value_objects/│   │   ├── enums/│   │   ├── policies/│   │   └── events/│   ├── application/│   │   ├── use_cases/│   │   ├── services/│   │   └── ports/│   ├── infrastructure/│   │   ├── persistence/        # SQLAlchemy models, repositories, migrations│   │   ├── telemetry/          # ICMP, ARP, DNS, host adapter│   │   ├── topology/│   │   ├── recovery/│   │   ├── patching/│   │   ├── notifications/│   │   └── event_bus/│   ├── workers/                # monitoring scheduler and background jobs│   └── dashboard/              # HTML, CSS, JavaScript, Chart.js├── config/                     # validated YAML policies and thresholds├── tests/│   ├── unit/│   ├── integration/│   └── end_to_end/├── scripts/├── migrations/├── docs/├── .env.example├── pyproject.toml└── README.md
+15.4 Key Engineering Decisions
+Decision area
+Baseline decision
+Application shape
+Modular monolith first; do not split into microservices for a single-host prototype. Keep module boundaries so workers can be separated later.
+API contracts
+Use versioned REST endpoints under /api/v1. Define Pydantic request/response models; do not expose ORM objects directly.
+Persistence
+Use SQLAlchemy 2.x-style models and repository interfaces. SQLite is acceptable for today's local demo; keep migrations and database configuration portable to PostgreSQL for multi-user/production deployment.
+Schema migrations
+Use Alembic migrations; do not rely on create_all as the production schema-management strategy.
+Configuration
+Use typed settings from environment variables and validated YAML policy files. Commit .env.example only; never commit secrets.
+Background execution
+Run monitoring and other periodic work in a managed worker/scheduler component, not inside API request handlers. Prevent duplicate scheduler startup when running multiple API workers.
+Real-time updates
+Publish domain/application events to a WebSocket connection manager. Reconnect clients with a REST snapshot; do not treat WebSocket messages as the system of record.
+Event handling
+Persist important state changes before publishing updates. Use event IDs and timestamps; make consumers tolerant of duplicate delivery.
+Network probing
+Use explicit timeouts, concurrency limits, cancellation and per-target error handling. Avoid unbounded scans; restrict probes to configured/authorized subnets.
+Recovery execution
+Use allow-listed action identifiers mapped to fixed command templates. Never pass user-supplied shell strings to subprocess. Apply timeout, cooldown, retry budget and audit record.
+Patch management
+Implement an adapter contract and simulated executor first. Do not deploy patches to production or the real host in this project scope.
+Testing
+Use pytest; unit-test domain logic without network access, adapter-test with controlled fixtures, and end-to-end test with simulated VLAN/device states.
+15.5 Domain Model and Persistence Baseline
+Device: identity, display name, monitoring mode, address, VLAN/segment reference and enabled state.
+NetworkSegment: segment/VLAN identity and its known devices, gateway and upstream relationships.
+TelemetrySample: device, timestamp, probe type, observed value, success/failure and diagnostic detail.
+FaultState: device or segment, trigger type, current state, consecutive failure/healthy counters and transition timestamps.
+Incident: incident identifier, scope, root-cause category, affected devices, lifecycle status and timestamps.
+RecoveryAttempt: incident, action identifier, attempt number, start/end time, result and safe execution metadata.
+Notification: incident, recipient, channel, delivery status, attempts and timestamps.
+PatchBaseline / PatchAssessment / PatchExecution: approved version, observed version, risk, simulated schedule, health result and rollback result.
+Policy configuration: trigger thresholds, sampling settings, cooldown, retry budget and action enablement.
+These are logical domain records, not a final physical schema. Exact columns, indexes, uniqueness rules, foreign keys and retention policies must be confirmed during implementation.
+15.6 Security, Safety and Operational Controls
+Bind the development server to localhost by default. Do not expose administrative recovery endpoints to an untrusted network.
+Require authentication and role-based authorization before enabling operational controls; use least privilege.
+Keep monitoring read-only on the real host for the initial prototype. Simulated adapters are used to demonstrate recovery and patch workflows.
+Treat network targets, YAML configuration and API inputs as untrusted; validate and constrain them.
+Use subprocess with argument arrays (shell=False), fixed allow-listed executables/arguments, execution timeouts and controlled environment variables.
+Do not store SMTP passwords or tokens in source control or logs. Redact secrets and sensitive network details.
+Apply request validation, CORS allow-listing, secure error responses, rate limits where exposed, and structured audit logging.
+Record who/what initiated each recovery or patch action, the policy used, the result and any escalation.
+Provide a global emergency disable switch for automated recovery and patch execution.
+15.7 Code Quality and Delivery Practices
+Use type hints throughout; validate external data with Pydantic.
+Use Ruff for linting/formatting and pytest for automated tests; enforce checks before merge/run.
+Keep functions focused and avoid business rules in API routers or UI JavaScript.
+Use dependency injection for infrastructure adapters so tests can replace real network operations with fakes.
+Use structured logging with incident_id, device_id and correlation_id fields.
+Handle expected operational failures explicitly; do not swallow exceptions or return false success states.
+Maintain README setup instructions, architecture notes, configuration examples and a known-limitations section.
+16. Actual Development Target: Same-Day Prototype
+The actual working target is to produce a demonstrable end-to-end prototype in today's development session. This is a time-boxed implementation target, not a claim that production qualification, security certification or full-scale performance validation can be completed in one day.
+Build order
+Deliverable for today's session
+Definition of done
+1. Foundation
+Project skeleton, settings, logging, database connection and health endpoint.
+Application starts from documented commands; configuration validation and health check pass.
+2. Domain core
+Five triggers, four-state model and hysteresis logic.
+Unit tests prove 3-failure confirmation and 2-healthy resolution.
+3. Telemetry
+Real host read-only adapter plus simulated devices/VLANs.
+Dashboard/API can display live or simulated telemetry; probes have timeouts and limits.
+4. Correlation
+Host, VLAN and ISP/upstream classification.
+Three deterministic scenarios produce the expected root-cause category.
+5. Recovery + alerts
+Simulated recovery adapter, cooldown/retry guard, asynchronous SMTP adapter or test sink.
+Recovery cannot run arbitrary commands; retry exhaustion creates escalation; alert does not block recovery.
+6. Patch workflow
+Version inventory model, baseline assessment and simulated deployment/rollback.
+Forced simulated health degradation triggers rollback.
+7. Dashboard + integration
+REST snapshot, WebSocket events and operational dashboard.
+A full simulated incident can be followed from detection to correlation, recovery and alert.
+8. Verification
+Automated tests, demo scenarios and README.
+Critical workflow tests pass; limitations and run instructions are documented.
+16.1 Delivery Boundary for Today
+Deliver a working local prototype and repeatable simulated demonstration.
+Real host network monitoring is read-only; no automatic production network changes.
+Recovery actions are demonstrated through a simulated executor unless separately reviewed and explicitly approved.
+Patch deployment and rollback are simulated only, as required by the project scope.
+Production hardening, multi-user deployment, scale testing, security review and real infrastructure qualification remain subsequent activities.
+16.2 Suggested Build Sequence
+Implement and test the domain state engine first, then add telemetry adapters, correlation, recovery policy orchestration, alerting, patch simulation and dashboard integration. This sequence follows the supervisor's recommendation in the supplied outline to prototype fault detection and correlation early, while keeping the implementation boundaries testable.
