@@ -1165,9 +1165,9 @@ function toggleDeliveryModeFields(mode) {
         <div><strong>Google Apps Script Setup (100% Free, No 2FA Needed):</strong></div>
         <div>1. Open <a href="https://script.google.com/" target="_blank" rel="noopener">script.google.com</a> (signed into your Gmail) &rarr; <strong>New Project</strong>.</div>
         <div>2. Replace the code with the snippet below, then click <strong>Deploy &rarr; New deployment &rarr; Web app</strong> (<em>Execute as: Me</em>, <em>Who has access: Anyone</em>), authorize once, and paste the <code>/exec</code> URL above.</div>
-        <div style="margin-top: 6px; display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;">
-          <pre style="margin: 0; padding: 8px; background: var(--bg-main); border: 1px solid var(--border-color); border-radius: 4px; font-size: 10.5px; overflow-x: auto; flex: 1; color: var(--text-main);">${escapeHtml(APPS_SCRIPT_SNIPPET)}</pre>
-          <button type="button" class="btn btn-outline btn-sm" onclick="copyAppsScriptSnippet()">Copy Code</button>
+        <div style="margin-top: 8px; display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; flex-wrap: wrap; max-width: 100%; min-width: 0;">
+          <pre style="margin: 0; padding: 10px; background: var(--bg-main); border: 1px solid var(--border-color); border-radius: 4px; font-size: 10.5px; overflow-x: auto; flex: 1 1 260px; min-width: 0; max-width: 100%; color: var(--text-main);">${escapeHtml(APPS_SCRIPT_SNIPPET)}</pre>
+          <button type="button" class="btn btn-outline btn-sm" style="flex-shrink: 0;" onclick="copyAppsScriptSnippet()">Copy Code</button>
         </div>
       `;
     } else if (isBrevo) {
