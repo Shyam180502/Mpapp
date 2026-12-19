@@ -163,9 +163,15 @@ function setupWebSocket() {
       const data = JSON.parse(event.data);
       if (data.event === "CYCLE_COMPLETED") {
         fetchKPIs();
+        const nextTotal = data.summary?.total_devices;
+        const deviceCountChanged = nextTotal !== undefined && nextTotal !== window._lastTopologyDeviceCount;
+        window._lastTopologyDeviceCount = nextTotal;
+        if (deviceCountChanged && window.topologyMap) {
+          window.topologyMap.reload();
+        }
         // Refresh visible tables & topology map
         if (window.navComponent.activeTab === "tab-ops") {
-          if (window.topologyMap) window.topologyMap.reload();
+          if (!deviceCountChanged && window.topologyMap) window.topologyMap.reload();
           if (window.devicesTable) window.devicesTable.reload();
           if (window.incidentsTable) window.incidentsTable.reload();
           if (window.recoveryTable) window.recoveryTable.reload();

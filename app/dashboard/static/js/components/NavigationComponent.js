@@ -49,6 +49,7 @@ class NavigationComponent {
 
     // Refresh tables associated with active tab
     if (tabId === "tab-ops") {
+      if (window.topologyMap) window.topologyMap.reload();
       if (window.devicesTable) window.devicesTable.reload();
       if (window.incidentsTable) window.incidentsTable.reload();
       if (window.recoveryTable) window.recoveryTable.reload();

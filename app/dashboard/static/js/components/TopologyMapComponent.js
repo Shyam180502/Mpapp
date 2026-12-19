@@ -107,7 +107,7 @@ class TopologyMapComponent {
       if (this.vlanFilter !== "") {
         url.searchParams.set("vlan_id", this.vlanFilter);
       }
-      const res = await fetch(url.toString());
+      const res = await fetch(url.toString(), { cache: "no-store" });
       if (res.status === 401) {
         window.location.href = "/login";
         return;
