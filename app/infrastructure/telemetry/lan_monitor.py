@@ -235,14 +235,16 @@ class RealLanDeviceMonitor:
         return local_ip, gw_ip
 
     @staticmethod
-    def _ping_once(ip: str, timeout_ms: int = 500) -> Tuple[bool, float]:
+    def _ping_once(ip: str, timeout_ms: int = 500, count: int = 1) -> Tuple[bool, float]:
         start = time.perf_counter()
         try:
+            cmd = ["ping", "-n", str(max(1, int(count))), "-w", str(timeout_ms), ip]
+            timeout_s = max(1.5, (timeout_ms / 1000.0) * max(1, int(count)) + 1.0)
             res = subprocess.run(
-                ["ping", "-n", "1", "-w", str(timeout_ms), ip],
+                cmd,
                 capture_output=True,
                 text=True,
-                timeout=max(1.5, timeout_ms / 1000.0 + 1.0),
+                timeout=timeout_s,
             )
             elapsed = round((time.perf_counter() - start) * 1000.0, 2)
             ok = (res.returncode == 0 and "TTL=" in res.stdout)
@@ -250,6 +252,34 @@ class RealLanDeviceMonitor:
         except Exception:
             elapsed = round((time.perf_counter() - start) * 1000.0, 2)
             return False, elapsed
+
+    @staticmethod
+    def _get_neighbor_states() -> Dict[str, Tuple[str, str]]:
+        """
+        Reads Windows IPv4 neighbor cache (`netsh interface ipv4 show neighbors`)
+        to distinguish idle Wi-Fi devices (Reachable/Delay at Layer 2 even when
+        ICMP ping sleeps or is blocked) from disconnected ones (Unreachable/Probe).
+        Returns {ip: (MAC_UPPER, state_lower)}.
+        """
+        states: Dict[str, Tuple[str, str]] = {}
+        try:
+            res = subprocess.run(
+                ["netsh", "interface", "ipv4", "show", "neighbors"],
+                capture_output=True,
+                text=True,
+                timeout=3,
+            )
+            for line in res.stdout.splitlines():
+                m = re.search(
+                    r"^\s*(\d{1,3}(?:\.\d{1,3}){3})\s+([0-9a-fA-F]{2}(?:-[0-9a-fA-F]{2}){5})\s+(\w+)",
+                    line,
+                )
+                if m:
+                    ip_addr, mac_raw, state_raw = m.groups()
+                    states[ip_addr] = (mac_raw.replace("-", ":").upper(), state_raw.lower())
+        except Exception:
+            pass
+        return states
 
     @staticmethod
     def _parse_arp_table() -> Dict[str, str]:
@@ -387,9 +417,10 @@ class RealLanDeviceMonitor:
         return neighbors
 
     def _probe_single_device(self, dev: Device, gw_ip: str) -> Dict[TriggerType, TelemetrySample]:
-        # 1. Device Network Reachability (ICMP Ping + optional TCP port check)
-        ping_ok, ping_ms = self._ping_once(dev.ip_address, timeout_ms=900)
+        # 1. Device Network Reachability (2-packet wake-up ICMP Ping + optional TCP port check)
+        ping_ok, ping_ms = self._ping_once(dev.ip_address, timeout_ms=1000, count=2)
         tcp_port = dev.metadata.get("tcp_port")
+        port_failed = False
         port_msg = ""
         if ping_ok and tcp_port:
             try:
@@ -397,6 +428,7 @@ class RealLanDeviceMonitor:
                     port_msg = f" + TCP/{tcp_port} open"
             except Exception as e:
                 ping_ok = False
+                port_failed = True
                 port_msg = f" (TCP/{tcp_port} closed: {e})"
 
         phys_msg = (
@@ -405,6 +437,9 @@ class RealLanDeviceMonitor:
             else f"Device {dev.ip_address} unreachable / offline{port_msg}"
         )
         phys_sample = TelemetrySample(dev.id, TriggerType.PHYSICAL_LINK, ping_ok, ping_ms, phys_msg)
+        if port_failed:
+            # Preserve marker so ARP fallback does not mask an explicit TCP port failure
+            phys_sample.message = phys_msg
 
         # 2. Gateway reachability
         if dev.ip_address == gw_ip:
@@ -471,5 +506,47 @@ class RealLanDeviceMonitor:
                     results[d_id] = fut.result()
                 except Exception as e:
                     logger.error(f"Failed probing real LAN device {d_id}: {e}")
+
+        # Layer-2 ARP/neighbor fallback for idle Wi-Fi devices (screen off / ICMP filtered)
+        neighbor_states = self._get_neighbor_states()
+        if neighbor_states:
+            neighbor_by_mac: Dict[str, Tuple[str, str]] = {}
+            for ip_addr, (mac_addr, n_state) in neighbor_states.items():
+                if n_state in ("reachable", "delay"):
+                    neighbor_by_mac[mac_addr] = (ip_addr, n_state)
+
+            for dev in enabled_devs:
+                samples = results.get(dev.id)
+                if not samples:
+                    continue
+                phys = samples.get(TriggerType.PHYSICAL_LINK)
+                if not phys or phys.is_healthy:
+                    continue
+                if "TCP/" in (phys.message or "") and "closed:" in (phys.message or ""):
+                    continue
+
+                stored_mac = (dev.mac_address or "00:00:00:00:00:00").upper()
+                ip_entry = neighbor_states.get(dev.ip_address)
+                if ip_entry and ip_entry[1] in ("reachable", "delay"):
+                    arp_mac, arp_state = ip_entry
+                    if stored_mac == "00:00:00:00:00:00" or arp_mac == stored_mac:
+                        phys.is_healthy = True
+                        phys.message = f"Device {dev.ip_address} online via Wi-Fi ARP ({arp_state.capitalize()}; ICMP idle/filtered)"
+                        if dev.ip_address == gw_ip:
+                            gw_s = samples.get(TriggerType.DEFAULT_GATEWAY)
+                            wan_s = samples.get(TriggerType.UPSTREAM_WAN)
+                            if gw_s:
+                                gw_s.is_healthy = True
+                                gw_s.message = f"Gateway {gw_ip} reachable via Wi-Fi ARP ({arp_state.capitalize()})"
+                            if wan_s:
+                                wan_s.is_healthy = True
+                                wan_s.message = "Upstream path via Home Wi-Fi gateway OK"
+                        continue
+
+                if stored_mac != "00:00:00:00:00:00" and stored_mac in neighbor_by_mac:
+                    new_ip, arp_state = neighbor_by_mac[stored_mac]
+                    phys.is_healthy = True
+                    phys.message = f"Device online via Wi-Fi ARP at {new_ip} ({arp_state.capitalize()}; DHCP IP updated from {dev.ip_address})"
+
         return results
 
